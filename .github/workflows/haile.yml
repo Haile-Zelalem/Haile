@@ -1,0 +1,2519 @@
+name: HAILE APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android tools
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Create HAILE game
+        run: |
+          mkdir -p assets src/com/haile/game classes dex
+
+          curl -fsSL \
+            https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js \
+            -o assets/three.min.js
+
+          cat > assets/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="am">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+          <title>HAILE</title>
+
+          <style>
+          *{
+            box-sizing:border-box;
+            user-select:none;
+            -webkit-user-select:none;
+            -webkit-tap-highlight-color:transparent;
+            touch-action:none
+          }
+          body{
+            margin:0;
+            overflow:hidden;
+            background:#101820;
+            color:white;
+            font-family:Arial,sans-serif
+          }
+          canvas{display:block}
+          #hud{
+            position:fixed;
+            inset:0;
+            pointer-events:none;
+            z-index:3
+          }
+          .glass{
+            background:#09131dcc;
+            border:1px solid #ffffff32;
+            border-radius:9px;
+            padding:8px
+          }
+          #menu{
+            position:fixed;
+            inset:0;
+            z-index:20;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            background:linear-gradient(110deg,#06131add,#18222280)
+          }
+          .card{
+            width:min(510px,92vw);
+            max-height:96vh;
+            overflow:auto;
+            text-align:center;
+            padding:18px 25px;
+            background:#0a151be8;
+            border:1px solid #eec26977;
+            border-radius:16px;
+            box-shadow:0 15px 70px #0009
+          }
+          h1{
+            font-size:clamp(48px,11vw,90px);
+            line-height:1;
+            margin:6px;
+            font-weight:1000;
+            letter-spacing:8px;
+            color:#ffc54b;
+            text-shadow:0 0 28px #ed9b3155
+          }
+          .sub{
+            letter-spacing:5px;
+            font-size:14px;
+            font-weight:bold
+          }
+          .flag{
+            height:5px;
+            margin:12px 0;
+            background:linear-gradient(90deg,#16904a 33%,#f1cf3e 33%,#f1cf3e 66%,#d94235 66%)
+          }
+          p{
+            font-size:13px;
+            color:#c4d5df;
+            line-height:1.6
+          }
+          button{
+            color:white;
+            border:1px solid #ffffff42;
+            background:#172c39;
+            border-radius:8px;
+            padding:10px;
+            font-weight:bold
+          }
+          #start{
+            background:linear-gradient(90deg,#dc8f24,#ffd16b);
+            color:#151b1a;
+            width:100%;
+            padding:14px;
+            font-size:19px;
+            margin-top:10px;
+            letter-spacing:3px
+          }
+          #quality{
+            background:#243c48;
+            color:white;
+            border:1px solid #ffffff45;
+            padding:8px;
+            border-radius:5px
+          }
+          #stats{
+            position:absolute;
+            left:10px;
+            top:10px;
+            font-size:12px
+          }
+          #stats b{
+            font-size:19px;
+            color:#ffce64
+          }
+          #zone{
+            position:absolute;
+            top:10px;
+            left:50%;
+            transform:translateX(-50%);
+            text-align:center;
+            color:#c3e7ff;
+            font-size:12px;
+            white-space:nowrap
+          }
+          #map{
+            position:absolute;
+            right:10px;
+            top:10px;
+            width:108px;
+            height:108px;
+            border-radius:50%;
+            border:2px solid #ddd;
+            background:#344b36
+          }
+          #healthBox{
+            position:absolute;
+            left:10px;
+            bottom:8px;
+            width:170px;
+            font-size:11px
+          }
+          .bar{
+            height:7px;
+            margin:4px 0;
+            background:#ffffff30;
+            border-radius:4px;
+            overflow:hidden
+          }
+          #hp{height:100%;background:#49d986}
+          #armor{height:100%;background:#56aeff}
+          #ammoBox{
+            position:absolute;
+            bottom:8px;
+            right:10px;
+            min-width:132px;
+            text-align:right;
+            font-size:12px
+          }
+          #ammo{
+            font-size:26px;
+            color:#ffcf6a;
+            font-weight:bold
+          }
+          #cross{
+            position:absolute;
+            left:50%;
+            top:50%;
+            transform:translate(-50%,-50%);
+            font-size:32px;
+            color:#fff;
+            text-shadow:0 0 4px #000;
+            font-weight:normal
+          }
+          #damage{
+            position:absolute;
+            inset:0;
+            box-shadow:inset 0 0 90px 35px #ff281e;
+            opacity:0
+          }
+          #scope{
+            position:absolute;
+            inset:0;
+            display:none;
+            background:radial-gradient(circle,transparent 0,transparent 34vmin,#000 35vmin)
+          }
+          #scope:before,#scope:after{
+            content:"";
+            position:absolute;
+            top:50%;
+            left:50%;
+            transform:translate(-50%,-50%);
+            background:#111
+          }
+          #scope:before{width:68vmin;height:1px}
+          #scope:after{width:1px;height:68vmin}
+          #message{
+            position:absolute;
+            bottom:23%;
+            left:50%;
+            transform:translateX(-50%);
+            font-size:13px;
+            font-weight:bold;
+            text-align:center;
+            color:#ffdd83;
+            text-shadow:0 2px 4px #000;
+            white-space:nowrap
+          }
+          #controls{
+            position:fixed;
+            inset:0;
+            z-index:5;
+            pointer-events:none
+          }
+          #stick{
+            position:absolute;
+            left:23px;
+            bottom:90px;
+            width:115px;
+            height:115px;
+            border-radius:50%;
+            border:2px solid #ffffff66;
+            background:#ffffff15;
+            pointer-events:auto
+          }
+          #knob{
+            position:absolute;
+            left:31px;
+            top:31px;
+            width:49px;
+            height:49px;
+            background:#ffffff88;
+            border-radius:50%
+          }
+          .btn{
+            position:absolute;
+            width:57px;
+            height:57px;
+            border-radius:50%;
+            background:#1023319e;
+            border:1px solid #ffffff90;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            pointer-events:auto;
+            font-size:10px;
+            font-weight:bold;
+            text-align:center
+          }
+          .btn:active{background:#edaf34aa}
+          #fire{
+            right:17px;
+            bottom:92px;
+            width:83px;
+            height:83px;
+            background:#af3a30bd;
+            font-size:15px
+          }
+          #aim{right:114px;bottom:127px}
+          #gun{right:175px;bottom:71px}
+          #reload{right:108px;bottom:65px}
+          #jump{right:20px;bottom:188px}
+          #view{right:87px;bottom:200px}
+          #drive{
+            right:153px;
+            bottom:190px;
+            background:#aa7526df;
+            display:none
+          }
+          #pause{
+            left:11px;
+            top:67px;
+            width:38px;
+            height:38px;
+            font-size:18px
+          }
+          #speed{
+            display:none;
+            position:absolute;
+            bottom:10px;
+            left:50%;
+            transform:translateX(-50%);
+            text-align:center;
+            color:#ffc64b;
+            font-weight:bold
+          }
+          #intro{
+            position:fixed;
+            inset:0;
+            display:flex;
+            flex-direction:column;
+            align-items:center;
+            justify-content:center;
+            background:#081217;
+            z-index:40;
+            transition:opacity .7s
+          }
+          #intro h1{animation:appear 1.8s ease-out}
+          @keyframes appear{
+            from{opacity:0;transform:scale(.7)}
+            to{opacity:1;transform:scale(1)}
+          }
+          </style>
+          </head>
+
+          <body>
+          <div id="intro">
+            <h1>HAILE</h1>
+            <div class="sub">BATTLE ROYALE</div>
+            <p>ETHIOPIA EDITION</p>
+          </div>
+
+          <div id="hud">
+            <div id="damage"></div>
+            <div id="scope"></div>
+            <div id="stats" class="glass">
+              ALIVE <b id="alive">20</b>
+              &nbsp; KILLS <b id="kills">0</b>
+            </div>
+            <div id="zone" class="glass">SAFE ZONE</div>
+            <canvas id="map" width="240" height="240"></canvas>
+            <div id="cross">+</div>
+            <div id="message"></div>
+
+            <div id="healthBox" class="glass">
+              HEALTH <span id="hpText">100</span>
+              <div class="bar"><div id="hp"></div></div>
+              ARMOR <span id="arText">75</span>
+              <div class="bar"><div id="armor"></div></div>
+            </div>
+
+            <div id="ammoBox" class="glass">
+              <div id="gunName">AR-7</div>
+              <span id="ammo">30</span>
+              <span id="reserve"> / 180</span>
+            </div>
+            <div id="speed" class="glass"></div>
+          </div>
+
+          <div id="controls">
+            <div id="stick"><div id="knob"></div></div>
+            <div class="btn" id="fire">FIRE</div>
+            <div class="btn" id="aim">AIM</div>
+            <div class="btn" id="gun">GUN</div>
+            <div class="btn" id="reload">RELOAD</div>
+            <div class="btn" id="jump">JUMP</div>
+            <div class="btn" id="view">VIEW</div>
+            <div class="btn" id="drive">DRIVE</div>
+            <div class="btn" id="pause">Ⅱ</div>
+          </div>
+
+          <div id="menu">
+            <div class="card">
+              <div class="sub">ETHIOPIA EDITION</div>
+              <h1 id="title">HAILE</h1>
+              <div class="sub">BATTLE ROYALE</div>
+              <div class="flag"></div>
+              <p id="description">
+                ወደ ጦር ሜዳው እንኳን በደህና መጣህ!
+                <br>20 PLAYERS • SURVIVE AND WIN
+              </p>
+              <label>GRAPHICS </label>
+              <select id="quality">
+                <option value="0.7">LOW</option>
+                <option value="1" selected>MEDIUM</option>
+                <option value="1.35">HIGH</option>
+              </select>
+              <button id="start">START GAME</button>
+              <p>HAILE GAMES • VERSION 1.0</p>
+            </div>
+          </div>
+
+          <script src="three.min.js"></script>
+          <script>
+          "use strict";
+
+          const $=id=>document.getElementById(id);
+          const T=THREE;
+          const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+          const clamp=T.MathUtils.clamp;
+          const PI=Math.PI;
+          const TAU=PI*2;
+          const R=(a,b)=>a+Math.random()*(b-a);
+          const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+          const scene=new T.Scene();
+          const camera=new T.PerspectiveCamera(
+            73,innerWidth/innerHeight,.06,650
+          );
+          scene.add(camera);
+
+          const renderer=new T.WebGLRenderer({
+            antialias:false,
+            powerPreference:"high-performance"
+          });
+          renderer.setPixelRatio(1);
+          renderer.setSize(innerWidth,innerHeight);
+          renderer.outputColorSpace=T.SRGBColorSpace;
+          renderer.toneMapping=T.ACESFilmicToneMapping;
+          renderer.toneMappingExposure=1.12;
+          renderer.shadowMap.enabled=true;
+          renderer.shadowMap.type=T.PCFShadowMap;
+          document.body.prepend(renderer.domElement);
+
+          const skyColor=new T.Color(0x9fc7df);
+          scene.background=skyColor;
+          scene.fog=new T.FogExp2(0xb4cbd1,.0048);
+
+          const ambient=new T.HemisphereLight(
+            0xd8ebff,0x6d6447,1.9
+          );
+          scene.add(ambient);
+
+          const sun=new T.DirectionalLight(0xffedc8,2.8);
+          sun.position.set(50,85,35);
+          sun.castShadow=true;
+          sun.shadow.mapSize.set(1024,1024);
+          Object.assign(sun.shadow.camera,{
+            left:-42,right:42,top:42,bottom:-42,
+            near:2,far:180
+          });
+          sun.shadow.camera.updateProjectionMatrix();
+          sun.shadow.bias=-.0007;
+          sun.shadow.normalBias=.035;
+          scene.add(sun,sun.target);
+
+          const cube=new T.BoxGeometry(1,1,1);
+          const matCache=new Map();
+
+          function mat(c){
+            if(!matCache.has(c)){
+              matCache.set(c,new T.MeshStandardMaterial({
+                color:c,roughness:.83,metalness:.04
+              }));
+            }
+            return matCache.get(c);
+          }
+
+          function box(parent,x,y,z,w,h,d,c){
+            const m=new T.Mesh(
+              cube,typeof c==="number"?mat(c):c
+            );
+            m.position.set(x,y,z);
+            m.scale.set(w,h,d);
+            m.castShadow=true;
+            m.receiveShadow=true;
+            parent.add(m);
+            return m;
+          }
+
+          const batches=new Map();
+          const solids=[];
+          const houses=[];
+          const cars=[];
+          const bots=[];
+          const items=[];
+          const rays=[];
+          const steps=[];
+          const keys={};
+
+          function batch(x,y,z,w,h,d,c,rot=0){
+            if(!batches.has(c)) batches.set(c,[]);
+            const o=new T.Object3D();
+            o.position.set(x,y,z);
+            o.scale.set(w,h,d);
+            o.rotation.y=rot;
+            o.updateMatrix();
+            batches.get(c).push(o.matrix.clone());
+          }
+
+          function solid(x,y,z,w,h,d,c){
+            batch(x,y,z,w,h,d,c);
+            solids.push(new T.Box3(
+              V(x-w/2,y-h/2,z-d/2),
+              V(x+w/2,y+h/2,z+d/2)
+            ));
+          }
+
+          function buildBatches(){
+            for(const [c,list] of batches){
+              const mesh=new T.InstancedMesh(
+                cube,mat(c),list.length
+              );
+              list.forEach((m,i)=>mesh.setMatrixAt(i,m));
+              mesh.castShadow=true;
+              mesh.receiveShadow=true;
+              scene.add(mesh);
+            }
+          }
+
+          function message(s,t=1.7){
+            $("message").textContent=s;
+            msgTime=t;
+          }
+
+          let running=false;
+          let ended=false;
+          let started=false;
+          let elapsed=0;
+          let msgTime=0;
+          let kills=0;
+          let yaw=0;
+          let pitch=-.08;
+          let third=true;
+          let aim=false;
+          let shootHeld=false;
+          let jumpHeld=false;
+          let car=null;
+          let cooldown=0;
+          let reloadTime=0;
+          let damageTime=0;
+          let hitTime=0;
+          let gunIndex=0;
+          let zoneRadius=300;
+          let parachute=true;
+          let swim=false;
+          let walk=0;
+          let mapTimer=0;
+          let recoil=0;
+          let audio=null;
+          let engine=null;
+          let engineGain=null;
+          let graphics=1;
+          let wet=false;
+
+          const joy={x:0,y:0};
+
+          const guns=[
+            {name:"AR-7",mag:30,a:30,r:180,
+             dmg:31,delay:.115,spread:.013,zoom:47},
+            {name:"VX-90 SNIPER",mag:5,a:5,r:40,
+             dmg:105,delay:1.05,spread:.003,zoom:17},
+            {name:"P-12",mag:12,a:12,r:96,
+             dmg:27,delay:.24,spread:.02,zoom:53}
+          ];
+
+          // Ground and landscape
+
+          const ground=box(
+            scene,0,-.2,0,700,.4,700,0x647c43
+          );
+          ground.castShadow=false;
+
+          const roads=[-180,-90,0,90,180];
+
+          function nearRoad(x,z,pad=9){
+            return roads.some(a=>
+              Math.abs(x-a)<pad||Math.abs(z-a)<pad
+            );
+          }
+
+          function lake(x,z){
+            return Math.hypot(x-235,z-235)<50;
+          }
+
+          const water=new T.Mesh(
+            new T.CircleGeometry(50,48),
+            new T.MeshStandardMaterial({
+              color:0x2c92ba,
+              transparent:true,
+              opacity:.86,
+              roughness:.3
+            })
+          );
+          water.rotation.x=-PI/2;
+          water.position.set(235,.045,235);
+          scene.add(water);
+
+          for(let a of roads){
+            batch(a,.012,0,13,.035,600,0x383c40);
+            batch(0,.016,a,600,.035,13,0x383c40);
+
+            for(let i=-294;i<=294;i+=9){
+              if(roads.some(v=>Math.abs(i-v)<8))continue;
+              batch(a,.05,i,.18,.025,4.5,0xece7ce);
+              batch(i,.052,a,4.5,.025,.18,0xece7ce);
+            }
+
+            for(let s of [-1,1]){
+              batch(a+s*5.9,.05,0,.13,.02,600,0xefba44);
+              batch(0,.055,a+s*5.9,600,.02,.13,0xefba44);
+            }
+          }
+
+          // City lamps
+
+          const bulbMaterial=new T.MeshStandardMaterial({
+            color:0xffefc7,
+            emissive:0xffd27b,
+            emissiveIntensity:1.5
+          });
+
+          const bulbs=[];
+
+          for(let a of roads){
+            for(let z=-270;z<=270;z+=36){
+              if(roads.some(v=>Math.abs(z-v)<10))continue;
+
+              const x=a+7.4;
+              batch(x,2.65,z,.13,5.3,.13,0x42494b);
+              batch(x-.65,5.2,z,1.4,.12,.15,0x42494b);
+              bulbs.push(V(x-1.3,5.08,z));
+            }
+          }
+
+          const lampMesh=new T.InstancedMesh(
+            cube,bulbMaterial,bulbs.length
+          );
+
+          bulbs.forEach((p,i)=>{
+            const o=new T.Object3D();
+            o.position.copy(p);
+            o.scale.set(.6,.14,.28);
+            o.updateMatrix();
+            lampMesh.setMatrixAt(i,o.matrix);
+          });
+          scene.add(lampMesh);
+
+          // Multi-storey buildings with stairs
+
+          function building(x,z,floors){
+            const w=14;
+            const d=12;
+            const wall=pick([
+              0xb3aa91,0x9eabae,0xc1b49a,
+              0x9b9e91,0xa9a396
+            ]);
+            houses.push({x,z,w,d,floors});
+
+            for(let f=0;f<floors;f++){
+              const y=f*3.4;
+
+              solid(x,y+1.7,z-6,14,3.4,.25,wall);
+
+              for(let s of [-1,1]){
+                const sx=x+s*7;
+
+                solid(sx,y+.55,z,.22,1.1,12,wall);
+                solid(sx,y+2.95,z,.22,.9,12,wall);
+
+                for(let t of [-1,1]){
+                  solid(sx,y+1.8,z+t*4,.22,1.4,4,wall);
+                }
+
+                batch(
+                  sx,y+1.08,z,.38,.12,4,0x5c6568
+                );
+              }
+
+              solid(x,y+1.7,z+6,7.5,3.4,.25,wall);
+
+              for(let s of [-1,1]){
+                solid(
+                  x+s*6.6,y+1.7,z+6,
+                  .8,3.4,.25,wall
+                );
+
+                solid(
+                  x+s*4.98,y+3,z+6,
+                  2.5,.8,.25,wall
+                );
+
+                batch(
+                  x+s*2.1,y+1.9,z+6.14,
+                  1.8,1.45,.04,0x355668
+                );
+              }
+
+              if(f===0){
+                batch(x,.025,z,13.8,.05,11.8,0x95958a);
+              }
+
+              solid(x,y+3.32,z,14.15,.16,12.15,0x747b7a);
+
+              if(f<floors-1){
+                const sign=f%2===0?1:-1;
+
+                for(let i=0;i<20;i++){
+                  const h=(i+1)*3.4/20;
+                  const sx=x+sign*(-3.8+i*.4);
+                  const sz=z+7.55;
+
+                  solid(
+                    sx,y+h-.085,sz,
+                    .415,.17,2.5,0x898d89
+                  );
+                }
+
+                solid(
+                  x+sign*5.3,y+3.315,z+7.55,
+                  2.6,.17,2.5,0x898d89
+                );
+
+                if(f===0){
+                  batch(
+                    x-sign*5.3,.025,z+7.55,
+                    2.6,.05,2.5,0x898d89
+                  );
+                }
+              }
+            }
+
+            batch(
+              x+3,floors*3.4+.7,z-2,
+              2.6,1.4,3,0x657075
+            );
+          }
+
+          const city=[
+            [-24,-23,3],[24,-23,4],
+            [-24,24,2],[24,24,3],
+            [-64,-64,4],[64,-64,3],
+            [-64,64,2],[64,64,4],
+            [-116,-24,3],[116,-24,3],
+            [-116,24,4],[116,24,2],
+            [-25,-116,3],[25,-116,5],
+            [-25,116,2],[25,116,4],
+            [-145,-145,3],[145,-145,4],
+            [-145,145,2],[145,145,3],
+            [215,-110,3],[-215,110,4],
+            [215,40,2],[-215,-40,3]
+          ];
+
+          city.forEach(a=>building(...a));
+
+          function nearHouse(x,z,p=3){
+            return houses.some(h=>
+              Math.abs(h.x-x)<h.w/2+p&&
+              Math.abs(h.z-z)<h.d/2+p+3
+            );
+          }
+
+          // Airport and runway
+
+          batch(-240,.025,-185,26,.05,155,0x414549);
+
+          for(let i=-250;i<=-120;i+=12){
+            batch(-240,.07,i,.25,.03,6,0xeeeecc);
+          }
+
+          function airplane(x,z){
+            batch(x,1.8,z,2.5,2.4,16,0xdadbd6);
+            batch(x,2,z,18,.45,4,0xbfc8c9);
+            batch(x,3.4,z+6,1,4,3,0x456581);
+            batch(x,2,z+6,7,.4,2,0xbfc8c9);
+            batch(x,2.3,z-7,2.2,.8,1,0x345265);
+          }
+
+          airplane(-240,-180);
+
+          // Forest and hills
+
+          const trunks=[];
+          const leaves=[];
+
+          for(let i=0;i<520;i++){
+            const x=R(-295,295);
+            const z=R(-295,295);
+
+            if(nearRoad(x,z,11)||
+               nearHouse(x,z,6)||
+               lake(x,z)||
+               (Math.abs(x+240)<18&&z<-100))continue;
+
+            const h=R(5,11);
+            const o=new T.Object3D();
+
+            o.position.set(x,h*.27,z);
+            o.scale.set(.28,h*.54,.28);
+            o.updateMatrix();
+            trunks.push(o.matrix.clone());
+
+            for(let j=0;j<3;j++){
+              const r=h*(.26-j*.045);
+              o.position.set(x,h*(.48+j*.19),z);
+              o.scale.set(r,h*.53,r);
+              o.rotation.y=R(0,TAU);
+              o.updateMatrix();
+              leaves.push(o.matrix.clone());
+            }
+
+            solids.push(new T.Box3(
+              V(x-.3,0,z-.3),V(x+.3,h*.6,z+.3)
+            ));
+          }
+
+          function instances(geo,c,list){
+            const m=new T.InstancedMesh(
+              geo,mat(c),list.length
+            );
+            list.forEach((a,i)=>m.setMatrixAt(i,a));
+            m.castShadow=true;
+            m.receiveShadow=true;
+            scene.add(m);
+          }
+
+          instances(
+            new T.CylinderGeometry(.65,1,1,6),
+            0x594331,trunks
+          );
+
+          instances(
+            new T.ConeGeometry(1,1,8),
+            0x315f39,leaves
+          );
+
+          const grass=[];
+          for(let i=0;i<3500;i++){
+            const x=R(-290,290);
+            const z=R(-290,290);
+            if(nearRoad(x,z)||nearHouse(x,z)||lake(x,z))continue;
+
+            const o=new T.Object3D();
+            o.position.set(x,.15,z);
+            o.scale.set(.12,R(.17,.5),.12);
+            o.updateMatrix();
+            grass.push(o.matrix.clone());
+          }
+
+          const grassMesh=new T.InstancedMesh(
+            new T.ConeGeometry(1,1,3),
+            mat(0x86994c),grass.length
+          );
+          grass.forEach((m,i)=>grassMesh.setMatrixAt(i,m));
+          scene.add(grassMesh);
+
+          for(let i=0;i<37;i++){
+            const a=i/37*TAU;
+            const h=R(25,78);
+            const m=new T.Mesh(
+              new T.ConeGeometry(R(35,65),h,7),
+              mat(pick([0x637c70,0x738577,0x718079]))
+            );
+            m.position.set(
+              Math.cos(a)*376,h/2-8,Math.sin(a)*376
+            );
+            scene.add(m);
+          }
+
+          // Supply crates
+
+          for(let i=0;i<100;i++){
+            const x=R(-260,260);
+            const z=R(-260,260);
+
+            if(nearRoad(x,z)||nearHouse(x,z)||lake(x,z))continue;
+
+            solid(x,.72,z,1.6,1.44,1.6,0x75603d);
+            batch(x,.75,z,1.66,.12,1.66,0x3a4037);
+          }
+
+          buildBatches();
+
+          // Character models
+
+          function gunModel(type){
+            const g=new T.Group();
+            const l=type===1?1.05:type===2?.35:.75;
+
+            box(g,0,0,-l*.3,.14,.15,l*.7,0x263034);
+            box(g,0,.02,-l*.82,.055,.06,l*.5,0x151c20);
+            box(g,0,-.12,-.08,.1,.24,.12,0x343d38);
+
+            if(type!==2){
+              box(g,0,-.15,-.29,.1,.25,.14,0x242b2a);
+              box(g,0,0,.15,.15,.16,.32,0x4b5140);
+            }
+            if(type===1){
+              box(g,0,.17,-.32,.14,.13,.48,0x15191c);
+            }
+            return g;
+          }
+
+          function soldier(enemy){
+            const g=new T.Group();
+            const u=enemy?0x795340:0x495e3e;
+            const legs=[];
+
+            box(g,0,1.1,0,.57,.74,.35,u);
+            box(g,0,1.2,0,.62,.51,.41,0x313e36);
+            box(g,0,1.61,0,.35,.37,.35,0x9b704f);
+            box(g,0,1.77,0,.42,.19,.42,0x39463e);
+            box(g,0,1.62,-.18,.34,.09,.045,0x152226);
+            box(g,0,1.18,.24,.4,.56,.22,0x40503e);
+
+            for(let s of [-1,1]){
+              const l=new T.Group();
+              l.position.set(s*.16,.8,0);
+              box(l,0,-.32,0,.22,.65,.25,u);
+              box(l,0,-.7,-.04,.23,.2,.33,0x232b2a);
+              g.add(l);
+              legs.push(l);
+
+              box(g,s*.35,1.25,-.14,.18,.18,.54,u);
+            }
+
+            const gun=gunModel(0);
+            gun.position.set(.19,1.34,-.36);
+            g.add(gun);
+            g.userData={legs,gun};
+            scene.add(g);
+            return g;
+          }
+
+          const player={
+            p:V(3,40,18),
+            model:soldier(false),
+            hp:100,armor:75,
+            alive:true,vy:0
+          };
+
+          let firstGun=gunModel(0);
+          camera.add(firstGun);
+
+          const canopy=new T.Group();
+          const parachuteTop=new T.Mesh(
+            new T.SphereGeometry(3.3,20,10,0,TAU,0,PI/2),
+            new T.MeshStandardMaterial({
+              color:0xd4a338,side:T.DoubleSide
+            })
+          );
+          parachuteTop.scale.y=.5;
+          parachuteTop.position.y=4.5;
+          canopy.add(parachuteTop);
+
+          for(let s of [-1,1]){
+            for(let t of [-1,1]){
+              const line=new T.Line(
+                new T.BufferGeometry().setFromPoints([
+                  V(s*.3,1.4,t*.15),
+                  V(s*2.25,4.5,t*2.25)
+                ]),
+                new T.LineBasicMaterial({color:0x30383a})
+              );
+              canopy.add(line);
+            }
+          }
+
+          scene.add(canopy);
+
+          // Vehicles
+
+          function vehicle(x,z,color,bike=false){
+            const g=new T.Group();
+            const wheels=[];
+
+            if(!bike){
+              box(g,0,.78,0,2.15,.77,4.2,color);
+              box(g,0,1.43,.12,1.96,.82,2.45,color);
+              box(g,0,1.48,-1.13,1.78,.58,.07,0x264958);
+              box(g,0,1.5,1.37,1.76,.54,.07,0x264958);
+              box(g,0,1.9,.12,2.02,.12,2.55,color);
+              box(g,0,.5,-2.18,2.22,.2,.18,0x272f31);
+
+              for(let s of [-1,1]){
+                box(g,s*1.01,1.48,-.45,.05,.56,.9,0x264958);
+                box(g,s*1.01,1.48,.65,.05,.56,.9,0x264958);
+                box(g,s*.7,.89,-2.13,.43,.24,.08,0xffedb8);
+                box(g,s*.72,.87,2.14,.38,.25,.08,0xce322d);
+              }
+            }else{
+              box(g,0,.75,0,.52,.56,1.85,color);
+              box(g,0,1,.22,.51,.2,1.15,0x23292b);
+              box(g,0,1.22,-.64,1.02,.1,.1,0x444e51);
+              box(g,0,1,-.99,.36,.34,.3,0xffe9a2);
+            }
+
+            for(let s of (bike?[0]:[-1,1])){
+              for(let t of [-1,1]){
+                const wheel=new T.Group();
+
+                const tire=new T.Mesh(
+                  new T.CylinderGeometry(
+                    .43,.43,bike?.2:.34,16
+                  ),mat(0x151819)
+                );
+                tire.rotation.z=PI/2;
+                wheel.add(tire);
+
+                const rim=new T.Mesh(
+                  new T.CylinderGeometry(
+                    .21,.21,bike?.22:.36,12
+                  ),mat(0x8a9294)
+                );
+                rim.rotation.z=PI/2;
+                wheel.add(rim);
+
+                wheel.position.set(
+                  s*1.04,.45,t*(bike?.96:1.33)
+                );
+                wheels.push(wheel);
+                g.add(wheel);
+              }
+            }
+
+            g.position.set(x,.07,z);
+            scene.add(g);
+            cars.push({
+              model:g,wheels,bike,
+              speed:0,angle:0,fuel:100
+            });
+          }
+
+          vehicle(3,9,0x49623f);
+          vehicle(-3,22,0x973f32,true);
+          vehicle(3,-70,0x34587a);
+          vehicle(93,42,0x943d32);
+          vehicle(-87,-35,0x364950,true);
+          vehicle(183,-125,0x8f8b6c);
+          vehicle(-177,130,0x566345);
+          vehicle(-3,155,0x2d5167,true);
+          vehicle(93,190,0x745738);
+          vehicle(-93,-155,0x3a6442);
+
+          // World collision
+
+          function blocked(x,z,y,r=.36){
+            if(Math.abs(x)>300||Math.abs(z)>300)return true;
+
+            for(const b of solids){
+              if(x+r>b.min.x&&x-r<b.max.x&&
+                 z+r>b.min.z&&z-r<b.max.z&&
+                 y+1.77>b.min.y&&y+.23<b.max.y)
+                return true;
+            }
+            return false;
+          }
+
+          function floorAt(x,z,y){
+            let f=0;
+
+            for(const b of solids){
+              if(x+.22>b.min.x&&x-.22<b.max.x&&
+                 z+.22>b.min.z&&z-.22<b.max.z&&
+                 b.max.y<=y+.235)
+                f=Math.max(f,b.max.y);
+            }
+            return f;
+          }
+
+          function move(a,dx,dz){
+            const p=a.p;
+            if(!blocked(p.x+dx,p.z,p.y))p.x+=dx;
+            if(!blocked(p.x,p.z+dz,p.y))p.z+=dz;
+
+            const floor=floorAt(p.x,p.z,p.y);
+            if(floor>p.y)p.y=floor;
+          }
+
+          function randomPlace(){
+            for(let i=0;i<100;i++){
+              const a=R(0,TAU);
+              const r=R(30,265);
+              const x=Math.cos(a)*r;
+              const z=Math.sin(a)*r;
+              if(!blocked(x,z,0,1)&&!lake(x,z)&&
+                 !nearHouse(x,z,2))
+                return V(x,0,z);
+            }
+            return V(10,0,20);
+          }
+
+          for(let i=0;i<19;i++){
+            const p=i<4
+              ?V(R(-5,5),0,-35-i*12)
+              :randomPlace();
+
+            const model=soldier(true);
+            model.position.copy(p);
+
+            bots.push({
+              p,model,hp:100,armor:R(5,35),
+              alive:true,think:0,target:null,
+              dest:randomPlace(),cool:R(1,3),
+              phase:R(0,TAU),side:Math.random()>.5?1:-1
+            });
+          }
+
+          function pickup(p,type){
+            const g=new T.Group();
+            const c=type===0?0xd7483f:
+                    type===1?0x428fc7:0xc39a43;
+
+            box(g,0,.18,0,.63,.35,.48,c);
+            box(g,0,.37,0,.68,.055,.53,0x38413b);
+
+            if(type===0){
+              box(g,0,.405,0,.36,.02,.1,0xffffff);
+              box(g,0,.41,0,.1,.02,.36,0xffffff);
+            }
+            g.position.copy(p);
+            scene.add(g);
+            items.push({g,type,active:true});
+          }
+
+          for(let i=0;i<50;i++){
+            pickup(randomPlace(),i%3);
+          }
+
+          pickup(V(4,0,15),2);
+          pickup(V(-3,0,11),1);
+
+          // Safe zone
+
+          const zoneWall=new T.Mesh(
+            new T.CylinderGeometry(1,1,65,96,1,true),
+            new T.MeshBasicMaterial({
+              color:0x368fff,
+              transparent:true,
+              opacity:.15,
+              side:T.DoubleSide,
+              depthWrite:false
+            })
+          );
+          zoneWall.position.y=28;
+          scene.add(zoneWall);
+
+          // Rain
+
+          const rainPositions=new Float32Array(450*3);
+
+          for(let i=0;i<450;i++){
+            rainPositions[i*3]=R(-20,20);
+            rainPositions[i*3+1]=R(0,24);
+            rainPositions[i*3+2]=R(-20,20);
+          }
+
+          const rainGeo=new T.BufferGeometry();
+          rainGeo.setAttribute(
+            "position",new T.BufferAttribute(rainPositions,3)
+          );
+
+          const rain=new T.Points(
+            rainGeo,
+            new T.PointsMaterial({
+              color:0xc4deef,size:.075,
+              transparent:true,opacity:.8
+            })
+          );
+
+          scene.add(rain);
+          rain.visible=false;
+
+          // Audio
+
+          function initSound(){
+            try{
+              if(!audio){
+                audio=new AudioContext();
+
+                engine=audio.createOscillator();
+                engine.type="sawtooth";
+                engine.frequency.value=55;
+
+                engineGain=audio.createGain();
+                engineGain.gain.value=0;
+
+                engine.connect(engineGain);
+                engineGain.connect(audio.destination);
+                engine.start();
+              }
+              audio.resume();
+            }catch(e){}
+          }
+
+          function bang(volume=.16){
+            if(!audio)return;
+
+            const length=Math.floor(audio.sampleRate*.19);
+            const buffer=audio.createBuffer(
+              1,length,audio.sampleRate
+            );
+
+            const data=buffer.getChannelData(0);
+            for(let i=0;i<length;i++){
+              data[i]=(Math.random()*2-1)*
+                Math.exp(-7*i/length);
+            }
+
+            const s=audio.createBufferSource();
+            s.buffer=buffer;
+
+            const gain=audio.createGain();
+            gain.gain.value=volume;
+            s.connect(gain);
+            gain.connect(audio.destination);
+            s.start();
+          }
+
+          // Ray casting
+
+          function wallDistance(origin,dir,max){
+            const ray=new T.Ray(origin,dir);
+            const v=V();
+            let d=max;
+
+            for(let b of solids){
+              const q=ray.intersectBox(b,v);
+              if(q)d=Math.min(d,origin.distanceTo(q));
+            }
+
+            if(dir.y<-.0001){
+              const groundDistance=-origin.y/dir.y;
+              if(groundDistance>=0)d=Math.min(d,groundDistance);
+            }
+            return d;
+          }
+
+          function visible(a,b){
+            const o=a.p.clone().add(V(0,1.45,0));
+            const d=b.p.clone().add(V(0,1.2,0)).sub(o);
+            const length=d.length();
+            d.normalize();
+            return wallDistance(o,d,length)>=length-.12;
+          }
+
+          function actorHit(o,d,a){
+            const ray=new T.Ray(o,d);
+            let best=Infinity;
+            let head=false;
+
+            for(let part of [
+              [1.65,.24],[1.2,.39],[.75,.34],[.34,.3]
+            ]){
+              const center=a.p.clone().add(V(0,part[0],0));
+              const hit=ray.intersectSphere(
+                new T.Sphere(center,part[1]),V()
+              );
+              if(hit&&o.distanceTo(hit)<best){
+                best=o.distanceTo(hit);
+                head=part[0]>1.5;
+              }
+            }
+            return {d:best,head};
+          }
+
+          function hurt(a,amount,source=null,zone=false){
+            if(!a.alive||ended)return;
+
+            const absorb=zone?0:Math.min(a.armor,amount*.55);
+            a.armor-=absorb;
+            a.hp-=amount-absorb;
+
+            if(a===player)damageTime=.52;
+            else if(source)a.target=source;
+
+            if(a.hp<=0){
+              a.hp=0;
+              a.alive=false;
+              a.model.visible=false;
+
+              if(source===player){
+                kills++;
+                message("ጠላት አስወግደሃል! +1 KILL");
+              }
+
+              if(a===player){
+                finish(false);
+              }else{
+                pickup(a.p.clone(),Math.floor(R(0,3)));
+              }
+            }
+          }
+
+          function bullet(source,o,d,damage,range){
+            let best=wallDistance(o,d,range);
+            let target=null;
+            let head=false;
+
+            for(let a of [player,...bots]){
+              if(a===source||!a.alive)continue;
+              const hit=actorHit(o,d,a);
+
+              if(hit.d<best){
+                best=hit.d;
+                target=a;
+                head=hit.head;
+              }
+            }
+
+            const end=o.clone().addScaledVector(d,best);
+            const line=new T.Line(
+              new T.BufferGeometry().setFromPoints([o,end]),
+              new T.LineBasicMaterial({
+                color:source===player?0xffdf7b:0xff8055
+              })
+            );
+            scene.add(line);
+            rays.push({line,time:.06});
+
+            if(target){
+              hurt(target,damage*(head?1.8:1),source);
+              if(source===player)hitTime=.16;
+            }
+          }
+
+          function reload(){
+            if(car||parachute)return;
+            const w=guns[gunIndex];
+            if(reloadTime>0||w.a===w.mag||w.r<=0)return;
+            reloadTime=gunIndex===1?2.3:1.5;
+            message("RELOADING...",reloadTime);
+          }
+
+          function equip(i){
+            gunIndex=(i+3)%3;
+            reloadTime=0;
+            cooldown=.2;
+            aim=false;
+
+            camera.remove(firstGun);
+            firstGun=gunModel(gunIndex);
+            camera.add(firstGun);
+
+            const old=player.model.userData.gun;
+            player.model.remove(old);
+
+            const gun=gunModel(gunIndex);
+            gun.position.set(.19,1.34,-.36);
+            player.model.add(gun);
+            player.model.userData.gun=gun;
+
+            message(guns[gunIndex].name,.7);
+          }
+
+          function fire(){
+            if(car||parachute||cooldown>0||reloadTime>0)return;
+
+            const w=guns[gunIndex];
+            if(w.a<=0){
+              reload();
+              return;
+            }
+
+            w.a--;
+            cooldown=w.delay;
+
+            const dir=V();
+            camera.getWorldDirection(dir);
+            const cam=camera.position.clone();
+
+            let distance=wallDistance(cam,dir,260);
+
+            for(const b of bots){
+              if(!b.alive)continue;
+              distance=Math.min(distance,actorHit(cam,dir,b).d);
+            }
+
+            const target=cam.addScaledVector(dir,distance);
+            const o=player.p.clone().add(V(0,1.48,0));
+            const d=target.sub(o).normalize();
+            const spread=w.spread*(aim?.23:1);
+
+            d.x+=R(-spread,spread);
+            d.y+=R(-spread,spread);
+            d.normalize();
+
+            bullet(player,o,d,w.dmg,260);
+
+            bang(gunIndex===1?.27:.15);
+            recoil+=gunIndex===1?.045:.012;
+            pitch=Math.min(1.25,pitch+.004);
+          }
+
+          // AI
+
+          function updateBots(dt){
+            for(const b of bots){
+              if(!b.alive)continue;
+
+              b.cool-=dt;
+              b.think-=dt;
+
+              if(b.think<=0){
+                b.think=R(.45,.9);
+
+                let best=72;
+                b.target=null;
+
+                for(const a of [player,...bots]){
+                  if(a===b||!a.alive)continue;
+                  if(a===player&&parachute)continue;
+
+                  const dist=a.p.distanceTo(b.p);
+                  if(dist<best&&visible(b,a)){
+                    b.target=a;
+                    best=dist;
+                  }
+                }
+
+                if(Math.random()<.2)b.side*=-1;
+
+                if(!b.dest||b.p.distanceTo(b.dest)<5){
+                  const a=R(0,TAU);
+                  const r=R(0,zoneRadius*.75);
+                  b.dest=V(Math.cos(a)*r,0,Math.sin(a)*r);
+                }
+              }
+
+              if(b.target&&!b.target.alive)b.target=null;
+
+              const escaping=Math.hypot(b.p.x,b.p.z)>zoneRadius-8;
+              let dir=V();
+              let face=V();
+              let speed=3.6;
+
+              if(escaping){
+                dir.set(-b.p.x,0,-b.p.z).normalize();
+                speed=5.2;
+              }else if(b.target){
+                const delta=b.target.p.clone().sub(b.p);
+                const dist=delta.length();
+                delta.y=0;
+                delta.normalize();
+                face.copy(delta);
+
+                if(dist>24)dir.copy(delta);
+                else{
+                  dir.set(
+                    -delta.z*b.side,0,delta.x*b.side
+                  );
+                  speed=1.7;
+                }
+
+                if(b.cool<=0&&visible(b,b.target)&&dist<70){
+                  const o=b.p.clone().add(V(0,1.4,0));
+                  const d=b.target.p.clone()
+                    .add(V(0,1.2,0)).sub(o).normalize();
+
+                  const spread=.021+dist*.0005;
+                  d.x+=R(-spread,spread);
+                  d.y+=R(-spread,spread);
+                  d.normalize();
+
+                  bullet(b,o,d,R(8,14),95);
+                  b.cool=R(.45,1);
+
+                  if(b.p.distanceTo(player.p)<55)bang(.035);
+                  if(ended)return;
+                }
+              }else{
+                dir.copy(b.dest).sub(b.p);
+                dir.y=0;
+                dir.normalize();
+              }
+
+              if(!b.target||escaping)face.copy(dir);
+
+              const old=b.p.clone();
+              move(b,dir.x*speed*dt,dir.z*speed*dt);
+
+              if(old.distanceTo(b.p)<speed*dt*.15){
+                move(
+                  b,-dir.z*b.side*speed*dt,
+                  dir.x*b.side*speed*dt
+                );
+                if(Math.random()<.04)b.dest=randomPlace();
+              }
+
+              b.p.y=Math.max(
+                floorAt(b.p.x,b.p.z,b.p.y),
+                b.p.y-dt*7
+              );
+
+              b.model.position.copy(b.p);
+              b.model.rotation.y=Math.atan2(-face.x,-face.z);
+
+              b.phase+=speed*dt*3;
+              b.model.userData.legs.forEach((l,i)=>{
+                l.rotation.x=Math.sin(b.phase+i*PI)*.45;
+              });
+            }
+          }
+
+          // Vehicle driving
+
+          function nearest(){
+            let target=null;
+            let d=5;
+            for(const v of cars){
+              const dist=v.model.position.distanceTo(player.p);
+              if(dist<d){
+                d=dist;
+                target=v;
+              }
+            }
+            return target;
+          }
+
+          function enterExit(){
+            if(parachute)return;
+
+            if(car){
+              if(Math.abs(car.speed)>3){
+                message("መጀመሪያ መኪናውን አቁም");
+                return;
+              }
+              const p=car.model.position;
+
+              for(let s of [1,-1]){
+                const x=p.x+Math.cos(car.angle)*2.5*s;
+                const z=p.z-Math.sin(car.angle)*2.5*s;
+
+                if(!blocked(x,z,0)){
+                  player.p.set(x,0,z);
+                  car=null;
+                  player.model.visible=true;
+                  pitch=-.08;
+                  message("ከመኪናው ወርደሃል");
+                  return;
+                }
+              }
+              return;
+            }
+
+            const v=nearest();
+            if(!v)return;
+            car=v;
+            yaw=car.angle;
+            aim=false;
+            shootHeld=false;
+            reloadTime=0;
+            player.vy=0;
+            message(car.bike?"MOTORCYCLE":"HAILE MOTORS");
+          }
+
+          function carBlocked(x,z,a){
+            const w=car.bike?.35:1;
+            const l=car.bike?1:1.85;
+
+            for(let s of [-1,1]){
+              for(let t of [-1,0,1]){
+                const px=x+s*w*Math.cos(a)+t*l*Math.sin(a);
+                const pz=z-s*w*Math.sin(a)+t*l*Math.cos(a);
+
+                if(blocked(px,pz,0,.3)||lake(px,pz))return true;
+              }
+            }
+
+            for(const v of cars){
+              if(v===car)continue;
+              const p=v.model.position;
+              if(Math.hypot(x-p.x,z-p.z)<3.1)return true;
+            }
+            return false;
+          }
+
+          function updateCar(dt){
+            const throttle=clamp(
+              -joy.y+(keys.KeyW?1:0)-(keys.KeyS?1:0),
+              -1,1
+            );
+            const steer=clamp(
+              -joy.x+(keys.KeyA?1:0)-(keys.KeyD?1:0),
+              -1,1
+            );
+
+            const braking=shootHeld||keys.Space;
+
+            if(car.fuel>0&&!braking){
+              car.speed+=throttle*(car.bike?21:17)*dt;
+            }
+
+            car.speed*=Math.exp(
+              -(braking?5:Math.abs(throttle)>.1&&car.fuel>0
+                ?.16:1.3)*dt
+            );
+
+            car.speed=clamp(
+              car.speed,-10,car.bike?41:35
+            );
+
+            if(Math.abs(car.speed)<.05)car.speed=0;
+
+            const a=car.angle+
+              steer*1.55*dt*
+              clamp(Math.abs(car.speed)/7,0,1)*
+              Math.sign(car.speed);
+
+            const p=car.model.position;
+            const x=p.x-Math.sin(a)*car.speed*dt;
+            const z=p.z-Math.cos(a)*car.speed*dt;
+
+            if(!carBlocked(x,z,a)){
+              p.x=x;
+              p.z=z;
+              car.angle=a;
+            }else{
+              car.speed=0;
+            }
+
+            car.fuel=Math.max(
+              0,car.fuel-Math.abs(car.speed)*dt*.028
+            );
+
+            car.model.rotation.y=car.angle;
+            car.wheels.forEach(w=>{
+              w.rotation.x-=car.speed*dt/.43;
+            });
+
+            player.p.copy(p);
+            yaw=car.angle;
+            player.model.visible=car.bike;
+
+            if(car.bike){
+              player.model.position.copy(p);
+              player.model.position.y+=.5;
+              player.model.rotation.y=car.angle;
+            }
+
+            firstGun.visible=false;
+
+            const focus=p.clone().add(V(0,1.4,0));
+            const offset=V(
+              Math.sin(yaw)*7,2.6,Math.cos(yaw)*7
+            );
+
+            const length=offset.length();
+            offset.normalize();
+
+            const d=wallDistance(focus,offset,length);
+            camera.position.copy(focus)
+              .addScaledVector(offset,Math.max(.4,d-.2));
+
+            camera.lookAt(
+              p.x-Math.sin(yaw)*4,1.3,
+              p.z-Math.cos(yaw)*4
+            );
+
+            camera.fov=T.MathUtils.damp(
+              camera.fov,72+Math.abs(car.speed)*.3,6,dt
+            );
+
+            if(engineGain){
+              engineGain.gain.value=.025;
+              engine.frequency.value=48+Math.abs(car.speed)*4;
+            }
+          }
+
+          // Player
+
+          function updatePlayer(dt){
+            if(engineGain)engineGain.gain.value=0;
+
+            const x=joy.x+(keys.KeyD?1:0)-(keys.KeyA?1:0);
+            const z=-joy.y+(keys.KeyW?1:0)-(keys.KeyS?1:0);
+
+            const forward=V(-Math.sin(yaw),0,-Math.cos(yaw));
+            const right=V(Math.cos(yaw),0,-Math.sin(yaw));
+
+            const dir=V().addScaledVector(forward,z)
+              .addScaledVector(right,x);
+
+            if(dir.length()>1)dir.normalize();
+
+            swim=lake(player.p.x,player.p.z)&&player.p.y<.4;
+
+            let speed=swim?2.6:aim?3:
+              (dir.length()>.88?7.2:4.7);
+
+            if(parachute)speed=9;
+
+            move(player,dir.x*speed*dt,dir.z*speed*dt);
+
+            const floor=floorAt(
+              player.p.x,player.p.z,player.p.y
+            );
+
+            if(parachute){
+              player.p.y-=6*dt;
+              if(player.p.y<=floor+.08){
+                parachute=false;
+                player.p.y=floor;
+                message("መሬት ላይ አርፈሃል!");
+              }
+            }else{
+              if(jumpHeld&&player.p.y<=floor+.04&&!swim){
+                player.vy=6.2;
+              }
+              jumpHeld=false;
+              player.vy-=17*dt;
+              player.p.y+=player.vy*dt;
+
+              if(player.p.y<=floor){
+                player.p.y=floor;
+                player.vy=0;
+              }
+            }
+
+            canopy.visible=parachute;
+            canopy.position.copy(player.p);
+
+            player.model.position.copy(player.p);
+            player.model.rotation.y=yaw;
+            player.model.rotation.x=swim?-.7:0;
+
+            if(swim)player.model.position.y-=.58;
+
+            walk+=dt*speed*dir.length()*2.4;
+
+            player.model.userData.legs.forEach((l,i)=>{
+              l.rotation.x=Math.sin(walk+i*PI)*
+                dir.length()*.55;
+            });
+
+            for(const item of items){
+              if(!item.active||
+                 item.g.position.distanceTo(player.p)>1.65)continue;
+
+              let used=false;
+
+              if(item.type===0&&player.hp<100){
+                player.hp=Math.min(100,player.hp+35);
+                message("MEDKIT +35");
+                used=true;
+              }
+
+              if(item.type===1&&player.armor<100){
+                player.armor=Math.min(100,player.armor+40);
+                message("ARMOR +40");
+                used=true;
+              }
+
+              if(item.type===2){
+                guns.forEach(w=>w.r+=w.mag);
+                message("AMMUNITION +");
+                used=true;
+              }
+
+              if(used){
+                item.active=false;
+                item.g.visible=false;
+              }
+            }
+
+            const first=(!third||aim)&&!parachute;
+            const anchor=player.p.clone().add(
+              V(0,swim?1.05:1.6,0)
+            );
+
+            camera.rotation.order="YXZ";
+            camera.rotation.set(pitch+recoil,yaw,0);
+
+            const view=V();
+            camera.getWorldDirection(view);
+
+            if(first){
+              player.model.visible=false;
+              camera.position.copy(anchor);
+              firstGun.visible=!(aim&&gunIndex===1);
+
+              firstGun.position.set(
+                aim?.025:.23,
+                aim?-.18:-.27,
+                -.38+recoil
+              );
+              firstGun.rotation.z=reloadTime>0?-.65:0;
+            }else{
+              player.model.visible=player.alive;
+              firstGun.visible=false;
+
+              const offset=view.clone()
+                .multiplyScalar(parachute?-7:-3.8)
+                .addScaledVector(right,.7)
+                .add(V(0,parachute?1.4:.5,0));
+
+              const d=offset.length();
+              offset.normalize();
+
+              const clear=wallDistance(anchor,offset,d);
+
+              camera.position.copy(anchor)
+                .addScaledVector(offset,Math.max(.12,clear-.18));
+            }
+
+            camera.fov=T.MathUtils.damp(
+              camera.fov,aim?guns[gunIndex].zoom:73,13,dt
+            );
+
+            camera.updateProjectionMatrix();
+            camera.updateMatrixWorld();
+
+            cooldown=Math.max(0,cooldown-dt);
+            recoil=T.MathUtils.damp(recoil,0,13,dt);
+
+            if(reloadTime>0){
+              reloadTime-=dt;
+
+              if(reloadTime<=0){
+                const w=guns[gunIndex];
+                const n=Math.min(w.mag-w.a,w.r);
+
+                w.a+=n;
+                w.r-=n;
+                reloadTime=0;
+              }
+            }
+
+            if(shootHeld&&!swim)fire();
+          }
+
+          // Weather
+
+          function weather(dt){
+            const day=.5+.5*Math.cos(elapsed*.019);
+            const light=.22+.78*day;
+
+            skyColor.setRGB(
+              .08+.3*light,
+              .12+.47*light,
+              .19+.55*light
+            );
+
+            scene.fog.color.copy(skyColor);
+            ambient.intensity=.52+1.4*day;
+            sun.intensity=.18+2.8*day;
+            bulbMaterial.emissiveIntensity=1.2+(1-day)*3;
+
+            sun.position.copy(player.p).add(V(50,85,35));
+            sun.target.position.copy(player.p);
+
+            wet=(elapsed%135)>95;
+            rain.visible=wet;
+
+            if(wet){
+              rain.position.copy(player.p);
+
+              for(let i=0;i<450;i++){
+                rainPositions[i*3+1]-=dt*15;
+                if(rainPositions[i*3+1]<0)
+                  rainPositions[i*3+1]=24;
+              }
+              rainGeo.attributes.position.needsUpdate=true;
+            }
+
+            scene.fog.density=wet?.008:.0048;
+          }
+
+          function updateZone(dt){
+            zoneRadius=Math.max(
+              8,300-Math.max(0,elapsed-40)*.82
+            );
+
+            zoneWall.scale.set(zoneRadius,1,zoneRadius);
+
+            for(const a of [player,...bots]){
+              if(!a.alive)continue;
+
+              if(Math.hypot(a.p.x,a.p.z)>zoneRadius){
+                hurt(a,(zoneRadius<35?10:5)*dt,null,true);
+              }
+            }
+          }
+
+          // Minimap
+
+          const ctx=$("map").getContext("2d");
+
+          function minimap(){
+            const s=.38;
+            const mx=x=>120+x*s;
+            const mz=z=>120+z*s;
+
+            ctx.fillStyle="#435d40";
+            ctx.fillRect(0,0,240,240);
+
+            ctx.fillStyle="#778080";
+
+            for(let a of roads){
+              ctx.fillRect(mx(a)-2,0,4,240);
+              ctx.fillRect(0,mz(a)-2,240,4);
+            }
+
+            ctx.fillStyle="#3896bb";
+            ctx.beginPath();
+            ctx.arc(mx(235),mz(235),50*s,0,TAU);
+            ctx.fill();
+
+            ctx.fillStyle="#ddd2b2";
+
+            for(let h of houses){
+              ctx.fillRect(
+                mx(h.x)-3,mz(h.z)-3,6,6
+              );
+            }
+
+            ctx.strokeStyle="#85d9ff";
+            ctx.lineWidth=2.5;
+            ctx.beginPath();
+            ctx.arc(120,120,zoneRadius*s,0,TAU);
+            ctx.stroke();
+
+            ctx.fillStyle="#70deff";
+
+            for(let v of cars){
+              const p=v.model.position;
+              ctx.fillRect(mx(p.x)-2,mz(p.z)-2,4,4);
+            }
+
+            ctx.fillStyle="#ff634c";
+
+            for(let b of bots){
+              if(b.alive&&b.p.distanceTo(player.p)<48){
+                ctx.beginPath();
+                ctx.arc(mx(b.p.x),mz(b.p.z),3,0,TAU);
+                ctx.fill();
+              }
+            }
+
+            ctx.save();
+            ctx.translate(mx(player.p.x),mz(player.p.z));
+            ctx.rotate(-yaw);
+
+            ctx.fillStyle="#ffda52";
+            ctx.beginPath();
+            ctx.moveTo(0,-9);
+            ctx.lineTo(6,7);
+            ctx.lineTo(0,4);
+            ctx.lineTo(-6,7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            ctx.fillStyle="#fff";
+            ctx.font="bold 15px Arial";
+            ctx.textAlign="center";
+            ctx.fillText("N",120,18);
+          }
+
+          // HUD
+
+          function hud(dt){
+            const w=guns[gunIndex];
+
+            $("hp").style.width=player.hp+"%";
+            $("armor").style.width=player.armor+"%";
+            $("hpText").textContent=Math.ceil(player.hp);
+            $("arText").textContent=Math.ceil(player.armor);
+
+            $("gunName").textContent=reloadTime>0
+              ?"RELOADING":w.name;
+            $("ammo").textContent=w.a;
+            $("reserve").textContent=" / "+w.r;
+
+            const alive=bots.filter(b=>b.alive).length+
+              (player.alive?1:0);
+
+            $("alive").textContent=alive;
+            $("kills").textContent=kills;
+
+            const outside=Math.hypot(
+              player.p.x,player.p.z
+            )>zoneRadius;
+
+            $("zone").textContent=outside
+              ?"⚠ ከዞኑ ውጭ ነህ!"
+              :parachute?"PARACHUTE"
+              :elapsed<40
+                ?"ZONE IN "+Math.ceil(40-elapsed)+"s"
+                :"SAFE ZONE "+Math.ceil(zoneRadius)+"m"+
+                  (wet?" • RAIN":"");
+
+            $("zone").style.color=outside?"#ff7666":"#c3e7ff";
+
+            $("damage").style.opacity=damageTime;
+            damageTime=Math.max(0,damageTime-dt*2.1);
+            hitTime=Math.max(0,hitTime-dt);
+
+            $("cross").textContent=hitTime>0?"×":"+";
+            $("cross").style.color=hitTime>0?"#ffb341":"white";
+
+            $("cross").style.display=
+              car||parachute||(aim&&gunIndex===1)
+                ?"none":"block";
+
+            $("scope").style.display=
+              aim&&gunIndex===1&&!car?"block":"none";
+
+            const near=nearest();
+
+            $("drive").style.display=
+              !parachute&&(car||near)?"flex":"none";
+            $("drive").textContent=car?"EXIT":"DRIVE";
+
+            $("fire").textContent=car?"BRAKE":"FIRE";
+            $("fire").style.display=parachute?"none":"flex";
+
+            for(const id of ["gun","reload","view","jump","aim"]){
+              $(id).style.display=car||parachute?"none":"flex";
+            }
+
+            $("ammoBox").style.display=car?"none":"block";
+            $("speed").style.display=car?"block":"none";
+
+            if(car){
+              $("speed").innerHTML=
+                Math.round(Math.abs(car.speed)*3.6)+
+                " KM/H<br>FUEL "+Math.ceil(car.fuel)+"%";
+            }
+
+            msgTime-=dt;
+            if(msgTime<=0)$("message").textContent="";
+
+            for(let i=rays.length-1;i>=0;i--){
+              const q=rays[i];
+              q.time-=dt;
+              if(q.time<=0){
+                scene.remove(q.line);
+                q.line.geometry.dispose();
+                q.line.material.dispose();
+                rays.splice(i,1);
+              }
+            }
+
+            if(alive===1&&player.alive&&!ended)finish(true);
+          }
+
+          // Mobile touch controls
+
+          function button(id,down,up=()=>{}){
+            const el=$(id);
+
+            el.addEventListener("pointerdown",e=>{
+              e.preventDefault();
+              if(!running)return;
+              el.setPointerCapture(e.pointerId);
+              down();
+            });
+
+            el.addEventListener("pointerup",up);
+            el.addEventListener("pointercancel",up);
+          }
+
+          button("fire",()=>shootHeld=true,()=>shootHeld=false);
+          button("aim",()=>aim=!aim);
+          button("gun",()=>equip(gunIndex+1));
+          button("reload",reload);
+          button("jump",()=>jumpHeld=true);
+          button("view",()=>third=!third);
+          button("drive",enterExit);
+          button("pause",pause);
+
+          let stickId=null;
+          let lookId=null;
+          let lx=0;
+          let ly=0;
+
+          function stickMove(e){
+            const r=$("stick").getBoundingClientRect();
+            let x=e.clientX-r.left-r.width/2;
+            let y=e.clientY-r.top-r.height/2;
+            const len=Math.hypot(x,y);
+
+            if(len>39){
+              x=x/len*39;
+              y=y/len*39;
+            }
+
+            joy.x=x/39;
+            joy.y=y/39;
+            $("knob").style.transform=
+              "translate("+x+"px,"+y+"px)";
+          }
+
+          $("stick").addEventListener("pointerdown",e=>{
+            if(!running)return;
+            stickId=e.pointerId;
+            $("stick").setPointerCapture(stickId);
+            stickMove(e);
+          });
+
+          $("stick").addEventListener("pointermove",e=>{
+            if(e.pointerId===stickId)stickMove(e);
+          });
+
+          function releaseStick(e){
+            if(e.pointerId!==stickId)return;
+            stickId=null;
+            joy.x=joy.y=0;
+            $("knob").style.transform="translate(0,0)";
+          }
+
+          $("stick").addEventListener("pointerup",releaseStick);
+          $("stick").addEventListener("pointercancel",releaseStick);
+
+          const screen=renderer.domElement;
+
+          screen.addEventListener("pointerdown",e=>{
+            if(!running||lookId!==null)return;
+            lookId=e.pointerId;
+            lx=e.clientX;
+            ly=e.clientY;
+            screen.setPointerCapture(lookId);
+          });
+
+          screen.addEventListener("pointermove",e=>{
+            if(e.pointerId!==lookId||car)return;
+
+            const sens=aim?(gunIndex===1?.001:.002):.004;
+            yaw-=(e.clientX-lx)*sens;
+            pitch=clamp(
+              pitch-(e.clientY-ly)*sens,-1.28,1.28
+            );
+            lx=e.clientX;
+            ly=e.clientY;
+          });
+
+          function stopLook(e){
+            if(e.pointerId===lookId)lookId=null;
+          }
+
+          screen.addEventListener("pointerup",stopLook);
+          screen.addEventListener("pointercancel",stopLook);
+
+          addEventListener("keydown",e=>{
+            if(!running)return;
+            keys[e.code]=true;
+            if(e.repeat)return;
+
+            if(e.code==="KeyE")enterExit();
+            if(e.code==="KeyR")reload();
+            if(e.code==="KeyV")third=!third;
+            if(e.code==="Space")jumpHeld=true;
+            if(e.code==="Escape")pause();
+            if(e.code==="Digit1")equip(0);
+            if(e.code==="Digit2")equip(1);
+            if(e.code==="Digit3")equip(2);
+          });
+
+          addEventListener("keyup",e=>keys[e.code]=false);
+
+          // Match flow
+
+          function pause(){
+            if(!running||ended)return;
+
+            running=false;
+            shootHeld=false;
+            joy.x=joy.y=0;
+            lookId=stickId=null;
+            aim=false;
+
+            if(engineGain)engineGain.gain.value=0;
+            if(audio)audio.suspend();
+
+            $("knob").style.transform="translate(0,0)";
+            $("menu").style.display="flex";
+            $("title").textContent="HAILE";
+            $("description").textContent="ጨዋታው ቆሟል • PAUSED";
+            $("start").textContent="RESUME";
+          }
+
+          function finish(win){
+            if(ended)return;
+            ended=true;
+            running=false;
+
+            if(engineGain)engineGain.gain.value=0;
+
+            const rank=win?1:
+              bots.filter(b=>b.alive).length+1;
+
+            $("menu").style.display="flex";
+            $("title").textContent=win?"WINNER":"#"+rank;
+            $("title").style.fontSize="50px";
+
+            $("description").textContent=
+              (win?"እንኳን ደስ አለህ! አሸንፈሃል!":
+                "ጨዋታው አልቋል።")+
+              " KILLS: "+kills+
+              " • TIME: "+Math.floor(elapsed)+"s";
+
+            $("start").textContent="PLAY AGAIN";
+          }
+
+          $("start").addEventListener("click",()=>{
+            if(ended){
+              location.reload();
+              return;
+            }
+
+            initSound();
+
+            graphics=Number($("quality").value);
+            renderer.setPixelRatio(graphics);
+            renderer.setSize(innerWidth,innerHeight);
+
+            renderer.shadowMap.enabled=graphics>=1;
+            grassMesh.visible=graphics>=1;
+
+            $("menu").style.display="none";
+
+            running=true;
+
+            if(!started){
+              started=true;
+              message("እንኳን ወደ HAILE መጣህ!",3);
+            }
+          });
+
+          document.addEventListener("visibilitychange",()=>{
+            if(document.hidden)pause();
+          });
+
+          addEventListener("resize",()=>{
+            camera.aspect=innerWidth/innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth,innerHeight);
+          });
+
+          setTimeout(()=>{
+            $("intro").style.opacity=0;
+            setTimeout(()=>$("intro").remove(),750);
+          },2300);
+
+          camera.position.set(45,35,52);
+          camera.lookAt(0,0,0);
+          firstGun.visible=false;
+          canopy.visible=false;
+          player.model.visible=false;
+          zoneWall.scale.set(300,1,300);
+          minimap();
+
+          const clock=new T.Clock();
+          let previous=0;
+
+          function animate(now){
+            requestAnimationFrame(animate);
+
+            const interval=graphics<1?1000/30:1000/60;
+            if(now-previous<interval-1)return;
+            previous=now;
+
+            const dt=Math.min(clock.getDelta(),.055);
+
+            if(running&&!ended){
+              elapsed+=dt;
+
+              if(car){
+                updateCar(dt);
+              }else{
+                updatePlayer(dt);
+              }
+
+              camera.updateProjectionMatrix();
+
+              updateBots(dt);
+
+              if(!ended)updateZone(dt);
+
+              weather(dt);
+              hud(dt);
+
+              mapTimer+=dt;
+              if(mapTimer>.1){
+                minimap();
+                mapTimer=0;
+              }
+            }else if(!started){
+              const t=now*.00012;
+              camera.position.set(
+                Math.cos(t)*65,33,Math.sin(t)*65
+              );
+              camera.lookAt(0,3,0);
+            }
+
+            renderer.render(scene,camera);
+          }
+
+          requestAnimationFrame(animate);
+          </script>
+          </body>
+          </html>
+          HTML
+
+      - name: Create Android application
+        run: |
+          cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.haile.game"
+              android:versionCode="1"
+              android:versionName="1.0">
+
+              <uses-sdk
+                  android:minSdkVersion="26"
+                  android:targetSdkVersion="35" />
+
+              <uses-feature
+                  android:glEsVersion="0x00030000"
+                  android:required="true" />
+
+              <application
+                  android:label="HAILE"
+                  android:allowBackup="false"
+                  android:hardwareAccelerated="true"
+                  android:largeHeap="true"
+                  android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="sensorLandscape"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+
+                  </activity>
+              </application>
+          </manifest>
+          XML
+
+          cat > src/com/haile/game/MainActivity.java <<'JAVA'
+          package com.haile.game;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebResourceRequest;
+          import android.graphics.Color;
+
+          public class MainActivity extends Activity {
+
+              private WebView game;
+
+              private void fullscreen() {
+                  getWindow().getDecorView().setSystemUiVisibility(
+                      View.SYSTEM_UI_FLAG_FULLSCREEN |
+                      View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                      View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                      View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                      View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                  );
+              }
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+
+                  getWindow().addFlags(
+                      WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                  );
+
+                  fullscreen();
+
+                  game = new WebView(this);
+                  game.setBackgroundColor(Color.rgb(8,18,23));
+
+                  WebSettings settings = game.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(false);
+                  settings.setBuiltInZoomControls(false);
+                  settings.setSupportZoom(false);
+                  settings.setMediaPlaybackRequiresUserGesture(true);
+
+                  game.setWebChromeClient(new WebChromeClient());
+
+                  game.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(
+                          WebView view,
+                          WebResourceRequest request
+                      ) {
+                          String url = request.getUrl().toString();
+                          return !url.startsWith(
+                              "file:///android_asset/"
+                          );
+                      }
+                  });
+
+                  game.setLayerType(
+                      View.LAYER_TYPE_HARDWARE, null
+                  );
+
+                  setContentView(game);
+
+                  game.loadUrl(
+                      "file:///android_asset/index.html"
+                  );
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean focus) {
+                  super.onWindowFocusChanged(focus);
+                  if (focus) fullscreen();
+              }
+
+              @Override
+              protected void onPause() {
+                  if (game != null) {
+                      game.evaluateJavascript(
+                          "if(typeof pause==='function')pause();",
+                          null
+                      );
+                      game.onPause();
+                  }
+                  super.onPause();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (game != null) game.onResume();
+                  fullscreen();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (game != null) {
+                      game.destroy();
+                      game = null;
+                  }
+                  super.onDestroy();
+              }
+          }
+          JAVA
+
+      - name: Compile and sign HAILE APK
+        run: |
+          set -e
+
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+
+          "$BT/aapt" package -f \
+            -M AndroidManifest.xml \
+            -A assets \
+            -I "$ANDROID_JAR" \
+            -F unsigned.apk
+
+          javac \
+            -source 8 \
+            -target 8 \
+            -classpath "$ANDROID_JAR" \
+            -d classes \
+            src/com/haile/game/MainActivity.java
+
+          "$BT/d8" \
+            --lib "$ANDROID_JAR" \
+            --min-api 26 \
+            --output dex \
+            classes/com/haile/game/*.class
+
+          zip -j unsigned.apk dex/classes.dex
+
+          "$BT/zipalign" -f 4 unsigned.apk aligned.apk
+
+          keytool -genkeypair \
+            -keystore haile-test.jks \
+            -storepass android \
+            -keypass android \
+            -alias haile \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=HAILE Test, O=HAILE Games, C=ET"
+
+          "$BT/apksigner" sign \
+            --ks haile-test.jks \
+            --ks-key-alias haile \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out HAILE.apk \
+            aligned.apk
+
+          "$BT/apksigner" verify HAILE.apk
+
+      - name: Download HAILE APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAILE-Android
+          path: HAILE.apk
+          retention-days: 14
