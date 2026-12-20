@@ -19,6 +19,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          accept-license: true'
 
       - name: Prepare Android SDK
         uses: android-actions/setup-android@v3
